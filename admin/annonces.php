@@ -54,6 +54,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
              WHERE id = :id"
         );
         $maj->execute(['id' => $id]);
+
+        // Copie de l'annonce validee dans MongoDB Atlas (sprint 5).
+        // Une erreur MongoDB ne doit jamais bloquer la validation MySQL.
+        try {
+            $info = $pdo->prepare(
+                'SELECT a.id, a.titre, a.prix,
+                        c.nom_fr AS categorie,
+                        v.nom_fr AS ville,
+                        u.nom AS vendeur
+                 FROM annonces a
+                 JOIN categories c ON c.id = a.categorie_id
+                 JOIN villes v ON v.id = a.ville_id
+                 JOIN utilisateurs u ON u.id = a.utilisateur_id
+                 WHERE a.id = :id'
+            );
+            $info->execute(['id' => $id]);
+            $ligne = $info->fetch();
+
+            if ($ligne && is_file(__DIR__ . '/../vendor/autoload.php')) {
+                require_once __DIR__ . '/../config/mongodb.php';
+
+                $collection = $mongoClient->selectCollection('quickannonces', 'annonces_validees');
+                $document = [
+                    'annonce_id'      => (int) $ligne['id'],
+                    'titre'           => $ligne['titre'],
+                    'categorie'       => $ligne['categorie'],
+                    'ville'           => $ligne['ville'],
+                    'prix'            => (float) $ligne['prix'],
+                    'vendeur'         => $ligne['vendeur'],
+                    'date_validation' => new MongoDB\BSON\UTCDateTime(),
+                    'statut'          => 'validee',
+                ];
+
+                // upsert sur annonce_id : pas de doublons si on valide deux fois
+                $collection->updateOne(
+                    ['annonce_id' => (int) $ligne['id']],
+                    ['$set' => $document],
+                    ['upsert' => true]
+                );
+            }
+        } catch (Throwable $e) {
+            error_log('MongoDB annonces_validees : ' . $e->getMessage());
+        }
+
         flash('success', ta_brut('ad_approved'));
 
     } elseif ($action === 'refuser') {
