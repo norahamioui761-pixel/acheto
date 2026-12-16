@@ -113,6 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'email' => $email,
                         'tel'   => $tel !== '' ? $tel : null,
                         'ville' => $ville_id,
+                        'mdp'   => password_hash($mdp, PASSWORD_DEFAULT),
                         'role'  => in_array($email, $emails_admin, true) ? 'admin' : 'membre',
                     ]);
 
